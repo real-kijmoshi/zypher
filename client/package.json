@@ -1,0 +1,15 @@
+{
+    "name": "zypher-chat",
+    "version": "3.0.0",
+    "description": "Zypher E2EE CLI client",
+    "main": "index.js",
+    "bin": {
+        "zypher": "./index.js"
+    },
+    "scripts": {
+        "start": "node index.js"
+    },
+    "dependencies": {
+        "socket.io-client": "^4.8.3"
+    }
+}
