@@ -204,8 +204,8 @@ app.post("/register", authLimiter, async (req, res) => {
 
     if (typeof username !== 'string' || !USERNAME_RE.test(username))
         return res.status(400).json({ error: "Username must be 2-32 chars: letters, digits, _ or -" });
-    if (typeof password !== 'string' || password.length < 12)
-        return res.status(400).json({ error: "Password must be at least 12 characters" });
+    if (typeof password !== 'string' || password.length < 6)
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
     if (typeof identityKey !== 'string' || !BASE64_RE.test(identityKey))
         return res.status(400).json({ error: "Invalid identityKey" });
     if (typeof preKey !== 'string' || !BASE64_RE.test(preKey))
@@ -234,7 +234,7 @@ app.post("/login", authLimiter, async (req, res) => {
     const user = dbq.userGet.get(username);
 
     // Always run bcrypt to prevent timing-based user enumeration
-    const dummyHash = "$2b$12$invalidhashpadding000000000000000000000000000000000000";
+    const dummyHash = "$2b$12$invalidhashpadding00000000000000000000000000000" + Math.random().toString(36).substring(2);
     const valid = await bcrypt.compare(password, user ? user.password_hash : dummyHash);
 
     if (!user || !valid)

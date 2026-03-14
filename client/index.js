@@ -138,18 +138,27 @@ function askPassword(prompt) {
 
         process.stdout.write(prompt);
         let input = '';
+        let done = false;
+
+        // Pause readline so it doesn't consume raw keystrokes
         if (rl) rl.pause();
 
-        const cleanup = () => {
-            try { process.stdin.setRawMode(false); } catch {}
-            process.stdin.removeListener('data', onData);
-            if (rl) rl.resume();
-        };
         const onData = buf => {
+            if (done) return;
             for (const b of buf.toString('utf8')) {
-                if (b === '\r' || b === '\n') { cleanup(); process.stdout.write('\n'); resolve(input); return; }
-                else if (b === '\u0003')      { cleanup(); console.log(''); process.exit(0); }
-                else if (b === '\u007F' || b === '\b') {
+                if (b === '\r' || b === '\n') {
+                    done = true;
+                    process.stdin.setRawMode(false);
+                    process.stdin.removeListener('data', onData);
+                    process.stdout.write('\n');
+                    // Resume rl in a setImmediate so the '\n' is flushed to the
+                    // terminal BEFORE readline writes the next prompt — this
+                    // prevents line bleed on Windows cmd/PowerShell
+                    setImmediate(() => { if (rl) rl.resume(); resolve(input); });
+                    return;
+                }
+                if (b === '\u0003') { process.stdin.setRawMode(false); process.stdout.write('\n'); process.exit(0); }
+                if (b === '\u007F' || b === '\b') {
                     if (input.length) { input = input.slice(0, -1); process.stdout.write('\b \b'); }
                 } else if (b >= ' ') {
                     input += b;
@@ -162,7 +171,7 @@ function askPassword(prompt) {
             process.stdin.setEncoding('utf8');
             process.stdin.resume();
             process.stdin.on('data', onData);
-        } catch { cleanup(); getRL().question(prompt, resolve); }
+        } catch { if (rl) rl.resume(); getRL().question(prompt, resolve); }
     });
 }
 
@@ -319,7 +328,9 @@ const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 function spawnAsync(cmd, args, opts) {
     return new Promise((resolve, reject) => {
-        const child = spawn(cmd, args, { stdio: 'pipe', ...opts });
+        // On Windows, .cmd/.bat files must be run through the shell
+        const isWin = process.platform === 'win32';
+        const child = spawn(cmd, args, { stdio: 'pipe', shell: isWin, ...opts });
         let stderr = '';
         if (child.stderr) child.stderr.on('data', d => { stderr += d.toString(); });
         child.on('error', reject);
@@ -337,7 +348,7 @@ function printBanner() {
         "    / / _   _ _ | |__   ___ _ __   ",
         "   / / | | | | \\| '_ \\ / _ \\ '__|",
         '  / /__| |_| | |_| | | |  __/ |   ',
-        ' /_____\\__,  |\\__,_| |_|\\___|_|  ',
+        ' /_____\\__,  |\\__,_| |_|\\___|_| ',
     ];
     process.stdout.write('\n');
     for (const line of art) process.stdout.write(c.cyan(line) + '\n');
@@ -443,11 +454,19 @@ async function cmdServerQuickstart() {
 
     // ── 5. Write server config ────────────────────────────────────────────────
     const serverCfgPath = path.join(CONFIG_DIR, 'server-config.json');
-    fs.writeFileSync(
-        serverCfgPath,
-        JSON.stringify({ port, masterPassword: masterPass, jwtSecret, rateLimit, maxBodySize, serverDir }, null, 2),
-        { mode: 0o600 }
-    );
+    const cfgObj = { port, masterPassword: masterPass, jwtSecret, rateLimit, maxBodySize, serverDir };
+    fs.writeFileSync(serverCfgPath, JSON.stringify(cfgObj, null, 2), { mode: 0o600 });
+
+    // Also write a .env in the server directory so dotenv-based servers work
+    const envContent = [
+        `PORT=${port}`,
+        `MASTER_PASSWORD=${masterPass}`,
+        `JWT_SECRET=${jwtSecret}`,
+        `RATE_LIMIT=${rateLimit}`,
+        `MAX_BODY_SIZE=${maxBodySize}`,
+    ].join('\n') + '\n';
+    fs.writeFileSync(path.join(serverDir, '.env'), envContent, { mode: 0o600 });
+    process.stdout.write(`  ${c.dim('·')}  Config written\n`);
 
     // ── 6. Kill old daemon ────────────────────────────────────────────────────
     try {
@@ -504,6 +523,13 @@ async function cmdServerQuickstart() {
         `Stop     ${c.bold(c.green('zypher server stop'))}`,
     ]) + '\n\n');
 
+    // Offer to create the first account right now
+    const createNow = (await ask(`  ${c.bold('Create first account on this server?')} ${c.dim('[Y/n]')} : `)).trim().toLowerCase();
+    process.stdout.write('\n');
+    if (createNow !== 'n') {
+        await doRegister(cfg, aliasInput, `http://localhost:${port}`);
+    }
+
     getRL().close();
 }
 
@@ -538,7 +564,16 @@ async function cmdNew() {
     process.stdout.write(rule('add server') + '\n\n');
 
     const cfg      = loadConfig();
-    const urlInput = (await ask(`  ${c.bold('Server URL')}   ${c.dim('[http://localhost:3000]')} : `)).trim() || 'http://localhost:3000';
+    let urlRaw = (await ask(`  ${c.bold('Server URL')}   ${c.dim('[http://localhost:3000]')} : `)).trim() || 'http://localhost:3000';
+
+    // Normalize: strip trailing slashes, add http:// if no scheme given,
+    // and collapse accidental double-scheme (e.g. http://http://...)
+    urlRaw = urlRaw.replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(urlRaw)) urlRaw = 'http://' + urlRaw;
+    // Collapse double scheme
+    urlRaw = urlRaw.replace(/^(https?:\/\/)+/i, m => m.slice(0, m.indexOf('://') + 3));
+    const urlInput = urlRaw;
+
     const alias    = (await ask(`  ${c.bold('Alias')}                                     : `)).trim();
     process.stdout.write('\n');
 

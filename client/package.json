@@ -1,6 +1,6 @@
 {
     "name": "zypher-chat",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "Zypher E2EE CLI client",
     "main": "index.js",
     "bin": {
