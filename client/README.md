@@ -150,6 +150,19 @@
 ## 📝 Notes
 
 - The server **requires** `MASTER_PASSWORD` (or a config file with `masterPassword`) to start.
-- **Security:** This project has _not_ been formally security audited. Review the code before relying on it for high-stakes use.
+- **Security:** This project has _not_ been formally security audited. Review the code before relying on it for high-stakes use. (tho i think it's pretty solid)
 
 ---
+
+## License
+Zypher is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+## Disclaimer
+
+*Zypher hasn't been formally security audited. Review the code before using it for anything high-stakes. The crypto is standard and the implementation is small enough to read in an afternoon.*
+
+*Zypher is free and open-source. If you find a bug or want to contribute, check out the GitHub repo!*
+
+Zypher was made for people valuing privacy and simplicity not for illegal purposes. Don't be a jerk.
+
+Feel free to fork it and modify it for your needs, but please don't use it to do bad things. I'm not responsible for how you use it.
